@@ -11,12 +11,15 @@
     <div 
       v-else-if="docxReady" 
       class="bg-white rounded-xl border border-gray-200 overflow-auto docx-content"
-      :style="{ maxHeight: maxHeight || '80vh' }"
+      :style="{ maxHeight: maxHeight || 'calc(100dvh - 220px)' }"
     >
-      <!-- docx-preview 渲染容器 -->
-      <div ref="docxPreviewContainer" />
-      <!-- mammoth.js 渲染内容（兜底） -->
-      <div v-if="docxHtml" v-html="docxHtml" />
+      <!-- 窄屏下表格可横向滚动，不撑破视口 -->
+      <div class="docx-scroll">
+        <!-- docx-preview 渲染容器 -->
+        <div ref="docxPreviewContainer" />
+        <!-- mammoth.js 渲染内容（兜底） -->
+        <div v-if="docxHtml" v-html="docxHtml" />
+      </div>
     </div>
     
     <!-- 加载状态 -->
@@ -251,9 +254,15 @@ watch(() => props.url, () => {
   margin: 0.5rem 0;
 }
 
+.docx-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .docx-content :deep(table) {
   border-collapse: collapse;
   width: 100%;
+  min-width: 32rem;
   margin: 1rem 0;
 }
 
@@ -296,5 +305,28 @@ watch(() => props.url, () => {
 .docx-preview-content :deep(img) {
   max-width: 100%;
   height: auto;
+}
+
+.docx-preview-content :deep(table) {
+  min-width: 32rem;
+}
+
+@media (max-width: 640px) {
+  .docx-content {
+    padding: 1rem;
+    font-size: 13px;
+  }
+
+  .docx-content :deep(.docx) {
+    padding: 1rem;
+  }
+
+  .docx-content :deep(h1) {
+    font-size: 1.25rem;
+  }
+
+  .docx-content :deep(h2) {
+    font-size: 1.1rem;
+  }
 }
 </style>

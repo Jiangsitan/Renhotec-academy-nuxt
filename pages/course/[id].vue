@@ -4,7 +4,7 @@
   </div>
 
   <div v-else-if="course">
-    <nav class="flex items-center gap-2 text-sm text-gray-500 mb-4">
+    <nav class="flex items-center gap-2 text-sm text-gray-500 mb-3 sm:mb-4">
       <NuxtLink to="/" class="hover:text-primary-600">培训中心</NuxtLink>
       <span>/</span>
       <NuxtLink v-if="course.series" :to="`/series/${course.series.id}`" class="hover:text-primary-600">
@@ -14,9 +14,9 @@
       <span class="text-gray-900">{{ course.title }}</span>
     </nav>
 
-    <h1 class="text-2xl font-bold text-gray-900 mb-6">{{ course.title }}</h1>
+    <h1 class="text-xl sm:text-2xl font-bold text-gray-900 mb-4 sm:mb-6 break-words">{{ course.title }}</h1>
 
-    <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+    <div class="grid grid-cols-1 lg:grid-cols-4 gap-4 sm:gap-6">
       <div class="lg:col-span-3">
 
         <!-- ========== 本地视频课程 ========== -->
@@ -91,9 +91,9 @@
         <!-- ========== 文档课程 - 本地文件 ========== -->
         <div v-else-if="course.type === 'document' && course.content_source === 'local'" class="mb-6">
           <div class="bg-white rounded-xl border overflow-hidden">
-            <div class="p-6">
+            <div class="p-4 sm:p-6">
               <!-- 文件信息 -->
-              <div class="flex items-center gap-4 mb-4">
+              <div class="flex items-center gap-3 sm:gap-4 mb-4">
                 <div class="w-14 h-14 bg-primary-100 rounded-xl flex items-center justify-center">
                   <UIcon :name="fileIcon" class="w-7 h-7 text-primary-600" />
                 </div>
@@ -113,12 +113,19 @@
 
               <!-- PDF 预览（PDF.js 流式渲染，包括已转换为 PDF 的 PPT） -->
               <div v-else-if="(isPdf || course.content_url?.endsWith('.pdf')) && previewUrl && previewUrl !== ''" class="mb-4">
-                <PdfViewer :url="previewUrl" />
+                <PdfViewer
+                  :url="previewUrl"
+                  max-height="calc(100dvh - 220px)"
+                  :active="!showPreviewModal"
+                />
               </div>
 
               <!-- PPT 图片预览（WebP 图片序列） -->
               <div v-else-if="isPptImages" class="mb-4">
-                <PptImageViewer :images="parsedImages" />
+                <PptImageViewer
+                  :images="parsedImages"
+                  max-height="calc(100dvh - 220px)"
+                />
               </div>
 
               <!-- 图片预览（禁用右键） -->
@@ -136,6 +143,7 @@
                 <DocumentViewer
                   :url="course.content_url"
                   :file-name="course.file_name || ''"
+                  max-height="calc(100dvh - 220px)"
                 />
               </div>
 
@@ -231,26 +239,36 @@
     </div>
 
     <!-- 附件预览弹窗 -->
-    <UModal v-model="showPreviewModal" :ui="{ width: 'max-w-4xl' }">
-      <UCard class="max-h-[85vh] overflow-hidden">
+    <UModal v-model="showPreviewModal" :ui="{ width: 'w-full sm:max-w-4xl' }">
+      <UCard class="max-h-[92dvh] overflow-hidden">
         <template #header>
-          <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold">{{ previewFileName }}</h3>
-            <UButton color="gray" variant="ghost" icon="i-heroicons-x-mark" size="xs" @click="showPreviewModal = false" />
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm sm:text-base font-semibold break-all">{{ previewFileName }}</h3>
+            <UButton
+              color="gray"
+              variant="ghost"
+              icon="i-heroicons-x-mark"
+              size="xs"
+              class="min-w-[44px] min-h-[44px] shrink-0"
+              aria-label="关闭预览"
+              @click="showPreviewModal = false"
+            />
           </div>
         </template>
-        <div v-if="previewModalUrl">
+        <div v-if="previewModalUrl" class="min-h-0">
           <!-- PDF/PPT 预览（canvas 渲染，无下载按钮） -->
           <PdfViewer
             v-if="isPreviewPdf || isPreviewPpt"
             :url="previewModalUrl"
-            max-height="65vh"
+            max-height="calc(92dvh - 9rem)"
+            :active="showPreviewModal"
           />
           <!-- DOCX/XLSX -->
           <DocumentViewer
             v-else-if="isPreviewDocx || isPreviewXlsx"
             :url="previewModalUrl"
             :file-name="previewFileName"
+            max-height="calc(92dvh - 9rem)"
           />
           <!-- 图片（禁用右键） -->
           <div v-else-if="isPreviewImage" @contextmenu.prevent>
@@ -277,6 +295,7 @@ import DocumentViewer from '~/components/course/DocumentViewer.vue'
 import PdfViewer from '~/components/course/PdfViewer.vue'
 import PptImageViewer from '~/components/course/PptImageViewer.vue'
 import AttachmentDownload from '~/components/course/AttachmentDownload.vue'
+import { resolveOssUrl } from '~/utils/oss'
 
 definePageMeta({ middleware: 'auth' })
 
@@ -331,12 +350,8 @@ const getPreviewUrl = (filePathOrUrl: string): string => {
   return token ? `${baseUrl}?token=${token}` : baseUrl
 }
 
-// ========== OSS 直连 URL（公有桶，无需认证） ==========
-const getOssUrl = (path: string): string => {
-  if (!path) return ''
-  if (path.startsWith('http')) return path
-  return `https://rh-wh.oss-cn-shanghai.aliyuncs.com/${path.replace(/^\//, '')}`
-}
+// ========== OSS 直连 URL（公有桶，无需认证；域名由 runtimeConfig 注入） ==========
+const getOssUrl = (path: string): string => resolveOssUrl(path)
 
 // ========== 课程内容预览 URL ==========
 const previewUrl = computed(() => {
