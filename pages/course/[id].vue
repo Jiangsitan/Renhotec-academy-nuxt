@@ -125,6 +125,7 @@
                 <PptImageViewer
                   :images="parsedImages"
                   max-height="calc(100dvh - 220px)"
+                  :active="!showPreviewModal"
                 />
               </div>
 
@@ -144,6 +145,7 @@
                   :url="course.content_url"
                   :file-name="course.file_name || ''"
                   max-height="calc(100dvh - 220px)"
+                  :active="!showPreviewModal"
                 />
               </div>
 
@@ -269,6 +271,7 @@
             :url="previewModalUrl"
             :file-name="previewFileName"
             max-height="calc(92dvh - 9rem)"
+            :active="showPreviewModal"
           />
           <!-- 图片（禁用右键） -->
           <div v-else-if="isPreviewImage" @contextmenu.prevent>

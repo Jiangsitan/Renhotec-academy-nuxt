@@ -9,9 +9,10 @@ const UIconMock = {
   props: ['name'],
 }
 
-const { destroyMock, taskDestroyMock } = vi.hoisted(() => ({
+const { destroyMock, taskDestroyMock, renderMock } = vi.hoisted(() => ({
   destroyMock: vi.fn(),
   taskDestroyMock: vi.fn(),
+  renderMock: vi.fn(() => ({ promise: Promise.resolve() })),
 }))
 
 // Mock pdfjs-dist
@@ -23,7 +24,7 @@ vi.mock('pdfjs-dist', () => ({
       getPage: vi.fn(() =>
         Promise.resolve({
           getViewport: vi.fn(() => ({ width: 800, height: 600 })),
-          render: vi.fn(() => ({ promise: Promise.resolve() })),
+          render: renderMock,
         })
       ),
       destroy: destroyMock,
@@ -40,6 +41,7 @@ describe('PdfViewer', () => {
   beforeEach(() => {
     destroyMock.mockClear()
     taskDestroyMock.mockClear()
+    renderMock.mockClear()
     getDocumentMock.mockClear()
     Object.defineProperty(window, 'innerWidth', {
       writable: true,
@@ -190,6 +192,36 @@ describe('PdfViewer', () => {
       await container.trigger('touchstart', { touches: [{ clientX: 200, clientY: 100 }] })
       await container.trigger('touchend', { changedTouches: [{ clientX: 120, clientY: 100 }] })
       expect(wrapper.vm.currentPage).toBe(1)
+    })
+
+    it('should defer canvas re-render until the pinch gesture ends', async () => {
+      const ctxSpy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as any)
+      wrapper = createWrapper()
+      await flushPromises()
+      renderMock.mockClear()
+      const container = wrapper.find('.relative.overflow-auto')
+
+      await container.trigger('touchstart', {
+        touches: [
+          { clientX: 100, clientY: 100 },
+          { clientX: 200, clientY: 100 },
+        ],
+      })
+      await container.trigger('touchmove', {
+        touches: [
+          { clientX: 50, clientY: 100 },
+          { clientX: 250, clientY: 100 },
+        ],
+      })
+      expect(renderMock).not.toHaveBeenCalled()
+
+      await container.trigger('touchend', {
+        touches: [{ clientX: 150, clientY: 100 }],
+        changedTouches: [{ clientX: 150, clientY: 100 }],
+      })
+      await flushPromises()
+      expect(renderMock).toHaveBeenCalled()
+      ctxSpy.mockRestore()
     })
   })
 

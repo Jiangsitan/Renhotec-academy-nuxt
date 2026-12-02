@@ -49,7 +49,7 @@
       ref="scrollRef"
       class="relative overflow-auto viewer-scroll"
       :class="isZoomed ? (panning ? 'cursor-grabbing' : 'cursor-grab') : ''"
-      :style="{ maxHeight: effectiveMaxHeight, touchAction: isZoomed ? 'auto' : 'pan-y' }"
+      :style="{ maxHeight: effectiveMaxHeight, touchAction: isZoomed ? 'pan-x pan-y' : 'pan-y' }"
       @mouseenter="showNav = true"
       @mouseleave="onPanEnd(); showNav = false"
       @mousedown="onPanStart"
@@ -95,7 +95,7 @@
 
             <!-- 当前页加载反馈（弱网/翻页时避免白屏） -->
             <div
-              v-if="imageLoading && !imageError"
+              v-if="imageLoading && !imageError && currentImage"
               data-testid="image-loading"
               class="absolute inset-0 min-w-[12rem] min-h-[9rem] flex flex-col items-center justify-center"
             >
@@ -288,6 +288,8 @@ const loadImages = () => {
   error.value = ''
   imageError.value = ''
   imageRetryKey.value = 0
+  // 图片列表可能被转换轮询替换，旧页码可能越界导致永久 loading
+  currentPage.value = 1
 
   if (!props.images || props.images.length === 0) {
     error.value = '没有可显示的图片'
@@ -500,6 +502,10 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.viewer-scroll {
+  scrollbar-gutter: stable;
+}
+
 .nav-btn-enter-active,
 .nav-btn-leave-active {
   transition: opacity 0.2s ease, transform 0.2s ease;

@@ -345,5 +345,22 @@ describe('PptImageViewer', () => {
       await wrapper.vm.handleKeydown({ key: 'ArrowRight' } as KeyboardEvent)
       expect(wrapper.vm.currentPage).toBe(1)
     })
+
+    it('should reset to page 1 when the image list is replaced', async () => {
+      wrapper = createWrapper()
+      await wrapper.vm.nextPage()
+      expect(wrapper.vm.currentPage).toBe(2)
+
+      await wrapper.setProps({ images: ['new-1.webp', 'new-2.webp'] })
+      expect(wrapper.vm.currentPage).toBe(1)
+      expect(wrapper.vm.imageLoading).toBe(true)
+    })
+
+    it('should allow panning but not native pinch-zoom while zoomed', async () => {
+      wrapper = createWrapper()
+      await wrapper.vm.zoomIn()
+
+      expect(wrapper.find('.viewer-scroll').attributes('style')).toContain('pan-x pan-y')
+    })
   })
 })

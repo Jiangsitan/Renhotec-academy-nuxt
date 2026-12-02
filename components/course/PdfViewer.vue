@@ -49,7 +49,7 @@
       ref="scrollRef"
       class="relative overflow-auto pdf-scroll"
       :class="isZoomed ? (panning ? 'cursor-grabbing' : 'cursor-grab') : ''"
-      :style="{ maxHeight: effectiveMaxHeight, touchAction: isZoomed ? 'auto' : 'pan-y' }"
+      :style="{ maxHeight: effectiveMaxHeight, touchAction: isZoomed ? 'pan-x pan-y' : 'pan-y' }"
       @mouseenter="showNav = true"
       @mouseleave="onPanEnd(); showNav = false"
       @mousedown="onPanStart"
@@ -217,6 +217,9 @@ let resizeObserver: ResizeObserver | null = null
 
 let pdfDoc: any = null
 let loadingTask: any = null
+let renderTask: any = null
+let measureTimer: ReturnType<typeof setTimeout> | null = null
+const pinchNeedsRender = ref(false)
 let destroyed = false
 
 const effectiveMaxHeight = computed(() => props.maxHeight || 'calc(100dvh - 220px)')
@@ -336,7 +339,22 @@ const renderPage = async (pageNum: number) => {
     canvas.height = viewport.height
     canvas.width = viewport.width
 
-    await page.render({ canvasContext: ctx, viewport }).promise
+    // pdf.js 不允许同一 canvas 上并存多个 render()，缩放/尺寸变化时必须先取消上一次
+    try {
+      renderTask?.cancel()
+    } catch {
+      // 已完成的任务取消时可能抛错，忽略
+    }
+    const task = page.render({ canvasContext: ctx, viewport })
+    renderTask = task
+    try {
+      await task.promise
+    } catch (e: any) {
+      if (e?.name === 'RenderingCancelledException') return
+      throw e
+    } finally {
+      if (renderTask === task) renderTask = null
+    }
     pageLoading.value = false
 
     // 仅预读下一页，配合 disableAutoFetch 控制流量
@@ -433,7 +451,8 @@ const checkMobile = () => {
 }
 
 const measureWidth = () => {
-  const width = scrollRef.value?.clientWidth
+  // offsetWidth 不受滚动条出现/消失影响，避免宽度测量与重绘互相触发
+  const width = scrollRef.value?.offsetWidth || scrollRef.value?.clientWidth
   if (!width || width <= 0) return
   const previous = containerWidth.value
   containerWidth.value = width
@@ -473,14 +492,19 @@ const onTouchMove = (e: TouchEvent) => {
   const distance = distanceOfTwoTouches(e.touches)
   const nextScale = clampScale(pinchStartScale.value * (distance / pinchStartDistance.value))
   if (Math.abs(nextScale - scale.value) > 0.01) {
+    // CSS 宽度随 scale 实时变化；canvas 重绘延迟到 touchend，避免同一 canvas 并发渲染
     scale.value = nextScale
-    if (!destroyed) renderPage(currentPage.value)
+    pinchNeedsRender.value = true
   }
 }
 
 const onTouchEnd = (e: TouchEvent) => {
   if (touchMulti.value) {
     touchMulti.value = false
+    if (pinchNeedsRender.value) {
+      pinchNeedsRender.value = false
+      if (!destroyed) renderPage(currentPage.value)
+    }
     if (e.touches.length === 1) {
       touchStartX.value = e.touches[0].clientX
       touchStartY.value = e.touches[0].clientY
@@ -527,7 +551,11 @@ onMounted(async () => {
   await nextTick()
   measureWidth()
   if (typeof ResizeObserver !== 'undefined' && scrollRef.value) {
-    resizeObserver = new ResizeObserver(measureWidth)
+    resizeObserver = new ResizeObserver(() => {
+      if (measureTimer) clearTimeout(measureTimer)
+      // 防抖，避免滚动条切换导致的连续重绘
+      measureTimer = setTimeout(measureWidth, 120)
+    })
     resizeObserver.observe(scrollRef.value)
   }
   loadPdf()
@@ -539,6 +567,14 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
   resizeObserver?.disconnect()
   resizeObserver = null
+  if (measureTimer) clearTimeout(measureTimer)
+  measureTimer = null
+  try {
+    renderTask?.cancel()
+  } catch {
+    // 忽略已完成任务的取消异常
+  }
+  renderTask = null
 
   const task = loadingTask
   loadingTask = null
@@ -557,6 +593,10 @@ watch(() => props.url, (newUrl) => {
 </script>
 
 <style scoped>
+.pdf-scroll {
+  scrollbar-gutter: stable;
+}
+
 .pdf-viewer {
   user-select: none;
   -webkit-user-select: none;

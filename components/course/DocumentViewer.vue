@@ -5,6 +5,7 @@
       v-if="pdfUrl" 
       :url="pdfUrl" 
       :max-height="maxHeight"
+      :active="active"
     />
 
     <!-- 客户端 DOCX 渲染（docx-preview 或 mammoth.js） -->
@@ -46,11 +47,15 @@
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   url: string
   fileName: string
   maxHeight?: string
-}>()
+  /** 弹窗打开时关闭正文内的 PdfViewer 键盘响应，避免双重翻页 */
+  active?: boolean
+}>(), {
+  active: true,
+})
 
 const { getApiUrl } = useApi()
 
