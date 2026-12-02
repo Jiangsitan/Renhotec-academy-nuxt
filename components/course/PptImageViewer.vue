@@ -1,5 +1,5 @@
 <template>
-  <div class="bg-white rounded-xl border border-gray-200 overflow-hidden select-none" @contextmenu.prevent>
+  <div :class="[UI_CLASSES.surface, 'overflow-hidden select-none']" @contextmenu.prevent>
     <!-- 工具栏 -->
     <div v-if="images.length > 0" class="flex items-center justify-between px-3 sm:px-4 py-2 bg-gray-50 border-b border-gray-200">
       <!-- 左侧占位 -->
@@ -62,7 +62,7 @@
       <!-- 初始加载状态 -->
       <div v-if="loading" class="flex items-center justify-center py-20">
         <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 text-gray-300 animate-spin" />
-        <p class="text-sm text-gray-400 ml-3">文档加载中...</p>
+        <p class="text-sm text-gray-400 ml-3">{{ UI_TEXT.documentLoading }}</p>
       </div>
 
       <!-- 错误状态 -->
@@ -100,7 +100,7 @@
               class="absolute inset-0 min-w-[12rem] min-h-[9rem] flex flex-col items-center justify-center"
             >
               <UIcon name="i-heroicons-arrow-path" class="w-7 h-7 text-gray-300 animate-spin" />
-              <p class="text-xs text-gray-400 mt-2">页面加载中...</p>
+              <p class="text-xs text-gray-400 mt-2">{{ UI_TEXT.pageLoading }}</p>
             </div>
 
             <!-- 当前页加载失败，允许单页重试 -->
@@ -185,6 +185,7 @@
 
 <script setup lang="ts">
 import { resolveOssUrl } from '~/utils/oss'
+import { UI_CLASSES, UI_TEXT } from '~/utils/ui'
 
 const props = withDefaults(defineProps<{
   images: string[]
