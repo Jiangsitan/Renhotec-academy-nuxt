@@ -1,9 +1,6 @@
 <template>
   <div>
-    <div class="mb-6">
-      <h1 class="text-2xl font-bold text-gray-900">审批管理</h1>
-      <p class="text-sm text-gray-500 mt-1">管理学员提交的答卷批改</p>
-    </div>
+    <PageHeading title="审批管理" description="管理学员提交的答卷批改" />
 
     <!-- Tab 切换 -->
     <div class="flex gap-1 mb-6 bg-gray-100 rounded-xl p-1 w-fit">
@@ -28,18 +25,14 @@
 
     <!-- 待审批 Tab -->
     <div v-if="activeTab === 'pending'">
-      <div v-if="pendingLoading" class="text-center py-12 text-gray-400">加载中...</div>
+      <StateView v-if="pendingLoading" state="loading" />
 
-      <div v-else-if="pendingRecords.length === 0" class="text-center py-12">
-        <div class="text-4xl mb-3">✅</div>
-        <div class="text-gray-500">暂无待批改答卷</div>
-      </div>
+      <StateView v-else-if="pendingRecords.length === 0" state="empty" title="暂无待批改答卷" />
 
       <div v-else class="space-y-4">
-        <div
+        <SurfaceCard
           v-for="record in pendingRecords"
           :key="record.id"
-          class="bg-white rounded-xl border border-gray-200 p-5"
         >
           <div class="flex items-start justify-between mb-3">
             <div>
@@ -61,24 +54,20 @@
           >
             开始批改
           </button>
-        </div>
+        </SurfaceCard>
       </div>
     </div>
 
     <!-- 已审批 Tab -->
     <div v-if="activeTab === 'reviewed'">
-      <div v-if="reviewedLoading" class="text-center py-12 text-gray-400">加载中...</div>
+      <StateView v-if="reviewedLoading" state="loading" />
 
-      <div v-else-if="reviewedRecords.length === 0" class="text-center py-12">
-        <div class="text-4xl mb-3">📋</div>
-        <div class="text-gray-500">暂无已审批记录</div>
-      </div>
+      <StateView v-else-if="reviewedRecords.length === 0" state="empty" title="暂无已审批记录" />
 
       <div v-else class="space-y-4">
-        <div
+        <SurfaceCard
           v-for="record in reviewedRecords"
           :key="record.id"
-          class="bg-white rounded-xl border border-gray-200 p-5"
         >
           <div class="flex items-start justify-between mb-3">
             <div>
@@ -108,7 +97,7 @@
           >
             查看详情
           </button>
-        </div>
+        </SurfaceCard>
       </div>
 
       <!-- 分页 -->

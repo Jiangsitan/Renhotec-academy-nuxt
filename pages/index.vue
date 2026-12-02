@@ -1,9 +1,6 @@
 <template>
   <div>
-    <div class="mb-6">
-      <h1 class="text-2xl font-bold text-gray-900">培训中心</h1>
-      <p class="text-sm text-gray-500 mt-1">选择分类，开始系统化学习</p>
-    </div>
+    <PageHeading title="培训中心" description="选择分类，开始系统化学习" />
 
     <!-- 一级分类 Tab -->
     <div class="flex gap-2 mb-6 overflow-x-auto pb-2">
@@ -36,10 +33,7 @@
     </div>
 
     <!-- 加载状态 -->
-    <div v-if="loading" class="text-center py-16">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 text-gray-300 animate-spin mx-auto" />
-      <p class="text-sm text-gray-400 mt-3">加载中...</p>
-    </div>
+    <StateView v-if="loading" state="loading" />
 
     <!-- 系列卡片网格 -->
     <div v-else-if="currentSeries.length > 0" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
@@ -72,10 +66,7 @@
     </div>
 
     <!-- 空状态 -->
-    <div v-else class="text-center py-16">
-      <UIcon name="i-heroicons-folder-open" class="w-12 h-12 text-gray-300 mx-auto" />
-      <p class="text-sm text-gray-500 mt-3">该分类下暂无培训系列</p>
-    </div>
+    <StateView v-else state="empty" title="该分类下暂无培训系列" />
   </div>
 </template>
 

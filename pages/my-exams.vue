@@ -1,27 +1,20 @@
 <template>
   <div>
-    <div class="mb-6">
-      <h1 class="text-2xl font-bold text-gray-900">我的考试</h1>
-      <p class="text-sm text-gray-500 mt-1">查看考试记录和成绩</p>
-    </div>
+    <PageHeading title="我的考试" description="查看考试记录和成绩" />
 
-    <div v-if="loading" class="text-center py-12">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 text-gray-300 animate-spin mx-auto" />
-    </div>
+    <StateView v-if="loading" state="loading" />
 
-    <div v-else-if="records.length === 0" class="text-center py-12">
-      <UIcon name="i-heroicons-clipboard-document" class="w-12 h-12 text-gray-300 mx-auto" />
-      <p class="text-sm text-gray-500 mt-3">暂无考试记录</p>
+    <StateView v-else-if="records.length === 0" state="empty" title="暂无考试记录">
       <NuxtLink to="/" class="text-sm text-primary-600 hover:underline mt-2 inline-block">
         前往学习课程 →
       </NuxtLink>
-    </div>
+    </StateView>
 
     <div v-else class="space-y-3">
-      <div
+      <SurfaceCard
         v-for="record in records"
         :key="record.id"
-        class="bg-white rounded-xl border border-gray-200 p-4 hover:border-primary-200 transition-colors"
+        class="hover:border-primary-200 transition-colors"
       >
         <div class="flex items-center gap-4">
           <!-- 状态图标 -->
@@ -72,7 +65,7 @@
             />
           </div>
         </div>
-      </div>
+      </SurfaceCard>
     </div>
 
     <!-- 分页 -->

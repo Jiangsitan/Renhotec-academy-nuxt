@@ -1,18 +1,10 @@
 <template>
   <div>
-    <div class="mb-6">
-      <h1 class="text-2xl font-bold text-gray-900">考试中心</h1>
-      <p class="text-sm text-gray-500 mt-1">参加考试检验学习成果</p>
-    </div>
+    <PageHeading title="考试中心" description="参加考试检验学习成果" />
 
-    <div v-if="loading" class="text-center py-12">
-      <UIcon name="i-heroicons-arrow-path" class="w-8 h-8 text-gray-300 animate-spin" />
-    </div>
+    <StateView v-if="loading" state="loading" />
 
-    <div v-else-if="exams.length === 0" class="text-center py-12">
-      <UIcon name="i-heroicons-clipboard-document" class="w-12 h-12 text-gray-300 mx-auto" />
-      <p class="text-sm text-gray-500 mt-3">暂无考试</p>
-    </div>
+    <StateView v-else-if="exams.length === 0" state="empty" title="暂无考试" />
 
     <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
       <UCard v-for="exam in exams" :key="exam.id" class="hover:shadow-lg transition-shadow">
