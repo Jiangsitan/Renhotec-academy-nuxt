@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { mount, VueWrapper } from '@vue/test-utils'
+import { mount, flushPromises, VueWrapper } from '@vue/test-utils'
+import * as pdfjsLib from 'pdfjs-dist'
 import PdfViewer from '../PdfViewer.vue'
 
 // Mock UIcon component
@@ -8,26 +9,38 @@ const UIconMock = {
   props: ['name'],
 }
 
+const { destroyMock, taskDestroyMock } = vi.hoisted(() => ({
+  destroyMock: vi.fn(),
+  taskDestroyMock: vi.fn(),
+}))
+
 // Mock pdfjs-dist
 vi.mock('pdfjs-dist', () => ({
   GlobalWorkerOptions: { workerSrc: '' },
   getDocument: vi.fn(() => ({
     promise: Promise.resolve({
-      numPages: 5,
+      numPages: 120,
       getPage: vi.fn(() =>
         Promise.resolve({
           getViewport: vi.fn(() => ({ width: 800, height: 600 })),
-          render: vi.fn({ promise: Promise.resolve() }),
+          render: vi.fn(() => ({ promise: Promise.resolve() })),
         })
       ),
+      destroy: destroyMock,
     }),
+    destroy: taskDestroyMock,
   })),
 }))
+
+const getDocumentMock = vi.mocked(pdfjsLib.getDocument)
 
 describe('PdfViewer', () => {
   let wrapper: VueWrapper
 
   beforeEach(() => {
+    destroyMock.mockClear()
+    taskDestroyMock.mockClear()
+    getDocumentMock.mockClear()
     Object.defineProperty(window, 'innerWidth', {
       writable: true,
       configurable: true,
@@ -80,28 +93,29 @@ describe('PdfViewer', () => {
 
     it('should navigate pages', async () => {
       wrapper = createWrapper()
-      // Note: PDF loading is async, so we need to wait
-      await wrapper.vm.$nextTick()
+      await flushPromises()
       expect(wrapper.vm.currentPage).toBe(1)
+      await wrapper.vm.nextPage()
+      expect(wrapper.vm.currentPage).toBe(2)
     })
   })
 
   describe('Zoom Controls', () => {
-    it('should have default zoom of 1.5', () => {
+    it('should default to fit-width (100%) instead of 1.5x', () => {
       wrapper = createWrapper()
-      expect(wrapper.vm.scale).toBe(1.5)
+      expect(wrapper.vm.scale).toBe(1)
     })
 
     it('should zoom in', async () => {
       wrapper = createWrapper()
       await wrapper.vm.zoomIn()
-      expect(wrapper.vm.scale).toBe(1.75)
+      expect(wrapper.vm.scale).toBe(1.25)
     })
 
     it('should zoom out', async () => {
       wrapper = createWrapper()
       await wrapper.vm.zoomOut()
-      expect(wrapper.vm.scale).toBe(1.25)
+      expect(wrapper.vm.scale).toBe(0.75)
     })
 
     it('should not zoom in beyond max scale of 3', async () => {
@@ -122,20 +136,20 @@ describe('PdfViewer', () => {
   describe('URL Validation', () => {
     it('should show error for empty URL', async () => {
       wrapper = createWrapper({ url: '' })
-      await wrapper.vm.$nextTick()
+      await flushPromises()
       expect(wrapper.vm.error).toBe('文档 URL 无效')
       expect(wrapper.vm.loading).toBe(false)
     })
 
     it('should show error for undefined URL string', async () => {
       wrapper = createWrapper({ url: 'undefined' })
-      await wrapper.vm.$nextTick()
+      await flushPromises()
       expect(wrapper.vm.error).toBe('文档 URL 无效')
     })
 
     it('should show error for null URL string', async () => {
       wrapper = createWrapper({ url: 'null' })
-      await wrapper.vm.$nextTick()
+      await flushPromises()
       expect(wrapper.vm.error).toBe('文档 URL 无效')
     })
   })
@@ -150,10 +164,7 @@ describe('PdfViewer', () => {
 
     it('should not go to next page when on last page', async () => {
       wrapper = createWrapper()
-      // Wait for PDF to load and set totalPages
-      await wrapper.vm.$nextTick()
-      await wrapper.vm.$nextTick()
-      // Set to last page
+      await flushPromises()
       wrapper.vm.currentPage = wrapper.vm.totalPages
       const lastPage = wrapper.vm.currentPage
       await wrapper.vm.nextPage()
@@ -171,16 +182,21 @@ describe('PdfViewer', () => {
       expect(wrapper.vm.touchStartX).toBe(100)
       expect(wrapper.vm.touchStartY).toBe(200)
     })
+
+    it('should not flip pages while zoomed', async () => {
+      wrapper = createWrapper()
+      await wrapper.vm.zoomIn()
+      const container = wrapper.find('.relative.overflow-auto')
+      await container.trigger('touchstart', { touches: [{ clientX: 200, clientY: 100 }] })
+      await container.trigger('touchend', { changedTouches: [{ clientX: 120, clientY: 100 }] })
+      expect(wrapper.vm.currentPage).toBe(1)
+    })
   })
 
   describe('Keyboard Shortcuts', () => {
     it('should prevent Ctrl+S default behavior', () => {
       wrapper = createWrapper()
-      const event = new KeyboardEvent('keydown', {
-        key: 's',
-        ctrlKey: true,
-        bubbles: true,
-      })
+      const event = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true })
       const preventSpy = vi.spyOn(event, 'preventDefault')
       wrapper.vm.handleKeydown(event)
       expect(preventSpy).toHaveBeenCalled()
@@ -188,11 +204,7 @@ describe('PdfViewer', () => {
 
     it('should prevent Ctrl+P default behavior', () => {
       wrapper = createWrapper()
-      const event = new KeyboardEvent('keydown', {
-        key: 'p',
-        ctrlKey: true,
-        bubbles: true,
-      })
+      const event = new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true })
       const preventSpy = vi.spyOn(event, 'preventDefault')
       wrapper.vm.handleKeydown(event)
       expect(preventSpy).toHaveBeenCalled()
@@ -200,13 +212,54 @@ describe('PdfViewer', () => {
 
     it('should prevent F12 default behavior', () => {
       wrapper = createWrapper()
-      const event = new KeyboardEvent('keydown', {
-        key: 'F12',
-        bubbles: true,
-      })
+      const event = new KeyboardEvent('keydown', { key: 'F12', bubbles: true })
       const preventSpy = vi.spyOn(event, 'preventDefault')
       wrapper.vm.handleKeydown(event)
       expect(preventSpy).toHaveBeenCalled()
+    })
+
+    it('should ignore arrows when another viewer owns keyboard input', async () => {
+      wrapper = createWrapper({ active: false })
+      await flushPromises()
+      await wrapper.vm.handleKeydown({ key: 'ArrowRight' } as KeyboardEvent)
+      expect(wrapper.vm.currentPage).toBe(1)
+    })
+  })
+
+  describe('Mobile-friendly improvements', () => {
+    it('should load pages on demand instead of downloading the whole PDF', async () => {
+      wrapper = createWrapper()
+      await flushPromises()
+      expect(getDocumentMock).toHaveBeenCalled()
+      expect(getDocumentMock.mock.calls[0][0]).toMatchObject({
+        disableAutoFetch: true,
+        rangeChunkSize: 65536,
+      })
+    })
+
+    it('should keep the page indicator bounded for long documents', async () => {
+      wrapper = createWrapper()
+      await flushPromises()
+      expect(wrapper.vm.totalPages).toBe(120)
+      expect(wrapper.vm.pageIndicators.length).toBeLessThanOrEqual(7)
+      expect(wrapper.vm.pageIndicators).toContain(120)
+    })
+
+    it('should destroy pdf document and loading task on unmount', async () => {
+      wrapper = createWrapper()
+      await flushPromises()
+      wrapper.unmount()
+      expect(destroyMock).toHaveBeenCalled()
+      expect(taskDestroyMock).toHaveBeenCalled()
+    })
+
+    it('should compute fit-width base scale from container width', async () => {
+      wrapper = createWrapper()
+      // 容器宽度测量发生在文档加载之前（onMounted 的 nextTick 之后）
+      wrapper.vm.containerWidth = 400
+      await flushPromises()
+      expect(wrapper.vm.baseScale).toBeCloseTo(0.5)
+      expect(wrapper.vm.renderScale).toBeCloseTo(0.5)
     })
   })
 })
