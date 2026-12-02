@@ -247,4 +247,103 @@ describe('PptImageViewer', () => {
       expect(wrapper.vm.currentPage).toBe(2)
     })
   })
+
+  describe('Mobile layout & gestures', () => {
+    it('should size image by real layout width so zoomed canvas can scroll', async () => {
+      wrapper = createWrapper()
+      wrapper.vm.containerWidth = 400
+      await wrapper.vm.$nextTick()
+
+      expect(wrapper.vm.imageStyle.width).toBe('400px')
+      await wrapper.vm.zoomIn()
+      expect(wrapper.vm.imageStyle.width).toBe('500px')
+    })
+
+    it('should let native panning take over when zoomed instead of flipping pages', async () => {
+      wrapper = createWrapper()
+      await wrapper.vm.zoomIn()
+
+      const container = wrapper.find('.relative.overflow-auto')
+      await container.trigger('touchstart', { touches: [{ clientX: 200, clientY: 100 }] })
+      await container.trigger('touchend', { changedTouches: [{ clientX: 120, clientY: 100 }] })
+
+      expect(wrapper.vm.currentPage).toBe(1)
+      expect(wrapper.vm.isZoomed).toBe(true)
+    })
+
+    it('should zoom with two-finger pinch', async () => {
+      wrapper = createWrapper()
+      const container = wrapper.find('.relative.overflow-auto')
+
+      await container.trigger('touchstart', {
+        touches: [
+          { clientX: 100, clientY: 100 },
+          { clientX: 200, clientY: 100 },
+        ],
+      })
+      await container.trigger('touchmove', {
+        touches: [
+          { clientX: 50, clientY: 100 },
+          { clientX: 250, clientY: 100 },
+        ],
+      })
+
+      expect(wrapper.vm.scale).toBe(2)
+    })
+
+    it('should reset zoom and scroll position with fitToWidth', async () => {
+      wrapper = createWrapper()
+      await wrapper.vm.zoomIn()
+      wrapper.vm.scrollRef.scrollLeft = 120
+      wrapper.vm.scrollRef.scrollTop = 80
+
+      await wrapper.vm.fitToWidth()
+
+      expect(wrapper.vm.scale).toBe(1)
+      expect(wrapper.vm.scrollRef.scrollLeft).toBe(0)
+      expect(wrapper.vm.scrollRef.scrollTop).toBe(0)
+    })
+
+    it('should keep page indicator bounded for a long slide deck', async () => {
+      const manyImages = Array.from({ length: 30 }, (_, i) => `slide-${i + 1}.webp`)
+      wrapper = createWrapper({ images: manyImages })
+      await wrapper.vm.goToPage(15)
+
+      expect(wrapper.vm.indicatorPages.length).toBeLessThanOrEqual(7)
+      expect(wrapper.vm.indicatorPages).toContain('left-ellipsis')
+      expect(wrapper.vm.indicatorPages).toContain('right-ellipsis')
+      expect(wrapper.vm.indicatorPages).toContain(30)
+    })
+
+    it('should preload adjacent pages', async () => {
+      const srcs: string[] = []
+      class MockImage {
+        set src(value: string) { srcs.push(value) }
+      }
+      vi.stubGlobal('Image', MockImage)
+      wrapper = createWrapper()
+
+      expect(srcs).toContain('https://rh-wh.oss-cn-shanghai.aliyuncs.com/image2.webp')
+      await wrapper.vm.nextPage()
+      expect(srcs).toContain('https://rh-wh.oss-cn-shanghai.aliyuncs.com/image3.webp')
+      vi.unstubAllGlobals()
+    })
+
+    it('should retry a failed image with a cache-busted URL', async () => {
+      wrapper = createWrapper()
+      const original = wrapper.vm.currentImage
+      wrapper.vm.onImageError()
+      await wrapper.vm.retryImage()
+
+      expect(wrapper.vm.currentImage).not.toBe(original)
+      expect(wrapper.vm.currentImage).toContain('retry=1')
+    })
+
+    it('should ignore arrow keys when another viewer owns keyboard input', async () => {
+      wrapper = createWrapper({ active: false })
+
+      await wrapper.vm.handleKeydown({ key: 'ArrowRight' } as KeyboardEvent)
+      expect(wrapper.vm.currentPage).toBe(1)
+    })
+  })
 })

@@ -22,6 +22,8 @@ export default defineNuxtConfig({
       ssoUrl: process.env.NUXT_PUBLIC_SSO_URL || 'https://home.renhotec.cn',
       ssoClientId: process.env.NUXT_PUBLIC_SSO_CLIENT_ID || '',
       appUrl: process.env.NUXT_PUBLIC_APP_URL || 'https://learn.renhotec.cn',
+      // 公有 OSS 域名，图片/PDF 直连使用；兼容历史硬编码值
+      ossBaseUrl: process.env.NUXT_PUBLIC_OSS_BASE_URL || 'https://rh-wh.oss-cn-shanghai.aliyuncs.com',
     },
   },
 
