@@ -1,7 +1,11 @@
 <template>
-  <div :class="[UI_CLASSES.surface, 'overflow-hidden select-none']" @contextmenu.prevent>
+  <div
+    ref="viewerRef"
+    :class="[UI_CLASSES.surface, 'overflow-hidden select-none ppt-viewer', { 'app-fullscreen': isFullscreen, 'app-pseudo-fullscreen': isPseudo }]"
+    @contextmenu.prevent
+  >
     <!-- 工具栏 -->
-    <div v-if="images.length > 0" class="flex items-center justify-between px-3 sm:px-4 py-2 bg-gray-50 border-b border-gray-200">
+    <div v-if="images.length > 0" class="viewer-toolbar flex items-center justify-between px-3 sm:px-4 py-2 bg-gray-50 border-b border-gray-200">
       <!-- 左侧占位 -->
       <div class="w-16 sm:w-20"></div>
 
@@ -10,7 +14,7 @@
         {{ currentPage }} / {{ images.length }}
       </span>
 
-      <!-- 右侧缩放控制 -->
+      <!-- 右侧缩放与全屏控制 -->
       <div class="flex items-center gap-0.5 sm:gap-2">
         <button
           @click="zoomOut"
@@ -41,6 +45,7 @@
         >
           <UIcon name="i-heroicons-arrows-pointing-in" class="w-4 h-4" />
         </button>
+        <FullscreenButton :fullscreen="isFullscreen" @toggle="toggle" />
       </div>
     </div>
 
@@ -89,6 +94,7 @@
               :class="imageLoaded && !imageLoading ? '' : 'opacity-0'"
               alt="课件页面"
               draggable="false"
+              @dragstart.prevent
               @load="onImageLoad"
               @error="onImageError"
             />
@@ -158,32 +164,14 @@
             <UIcon name="i-heroicons-chevron-right" class="w-5 h-5 text-gray-600" />
           </button>
         </Transition>
-
-        <!-- 移动端页码指示器：限定数量，避免长课件溢出 -->
-        <div class="md:hidden flex justify-center items-center gap-0.5 pb-2 safe-area-bottom">
-          <template v-for="(item, idx) in indicatorPages" :key="`${item}-${idx}`">
-            <span v-if="typeof item !== 'number'" class="w-4 text-center text-xs text-gray-400">…</span>
-            <button
-              v-else
-              @click="goToPage(item)"
-              :aria-label="`第 ${item} 页`"
-              :aria-current="item === currentPage ? 'page' : undefined"
-              data-testid="page-dot"
-              class="w-11 h-11 flex items-center justify-center"
-            >
-              <span
-                class="w-2 h-2 rounded-full transition-colors duration-200"
-                :class="item === currentPage ? 'bg-primary-500 scale-125' : 'bg-gray-300'"
-              />
-            </button>
-          </template>
-        </div>
       </template>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import FullscreenButton from '~/components/ui/FullscreenButton.vue'
+import { useFullscreen } from '~/composables/useFullscreen'
 import { resolveOssUrl } from '~/utils/oss'
 import { UI_CLASSES, UI_TEXT } from '~/utils/ui'
 
@@ -199,14 +187,13 @@ const props = withDefaults(defineProps<{
 const MIN_SCALE = 0.5
 const MAX_SCALE = 3
 const MIN_SWIPE_DISTANCE = 45
-const INDICATOR_WINDOW = 3
-
-type IndicatorItem = number | 'left-ellipsis' | 'right-ellipsis'
 
 const loading = ref(true)
 const error = ref('')
 const currentPage = ref(1)
 const scale = ref(1)
+const viewerRef = ref<HTMLElement | null>(null)
+const { isFullscreen, isPseudo, toggle } = useFullscreen(viewerRef)
 const imageLoaded = ref(false)
 const imageLoading = ref(false)
 const imageError = ref('')
@@ -234,10 +221,17 @@ let resizeObserver: ResizeObserver | null = null
 const effectiveMaxHeight = computed(() => props.maxHeight || 'calc(100dvh - 220px)')
 const isZoomed = computed(() => scale.value > 1.01)
 
+/** 站内相对路径（/samples/...）与绝对地址直接使用，其余按 OSS 路径解析 */
+const resolveImageUrl = (path: string): string => {
+  if (!path) return ''
+  if (path.startsWith('/') || /^https?:\/\//i.test(path)) return path
+  return resolveOssUrl(path)
+}
+
 const currentImage = computed(() => {
   if (props.images && props.images.length > 0) {
     const path = props.images[currentPage.value - 1]
-    const url = resolveOssUrl(path)
+    const url = resolveImageUrl(path)
     if (!url) return null
     if (imageRetryKey.value > 0) {
       return `${url}${url.includes('?') ? '&' : '?'}retry=${imageRetryKey.value}`
@@ -256,30 +250,6 @@ const imageStyle = computed<Record<string, string>>(() => {
     }
   }
   return { width: `${scale.value * 100}%`, maxWidth: 'none' }
-})
-
-const indicatorPages = computed<IndicatorItem[]>(() => {
-  const total = props.images?.length || 0
-  if (total <= INDICATOR_WINDOW) {
-    return Array.from({ length: total }, (_, i) => i + 1)
-  }
-
-  const cur = currentPage.value
-  let start = Math.max(1, cur - Math.floor(INDICATOR_WINDOW / 2))
-  let end = Math.min(total, start + INDICATOR_WINDOW - 1)
-  start = Math.max(1, end - INDICATOR_WINDOW + 1)
-
-  const result: IndicatorItem[] = []
-  if (start > 1) {
-    result.push(1)
-    if (start > 2) result.push('left-ellipsis')
-  }
-  for (let p = start; p <= end; p++) result.push(p)
-  if (end < total) {
-    if (end < total - 1) result.push('right-ellipsis')
-    result.push(total)
-  }
-  return result
 })
 
 const clampScale = (value: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, value))
@@ -327,17 +297,12 @@ const preloadAdjacent = () => {
   const total = props.images?.length || 0
   for (const page of [currentPage.value - 1, currentPage.value + 1]) {
     if (page < 1 || page > total) continue
-    const url = resolveOssUrl(props.images[page - 1])
+    const url = resolveImageUrl(props.images[page - 1])
     if (url) {
       const preload = new Image()
       preload.src = url
     }
   }
-}
-
-const goToPage = (page: number) => {
-  const total = props.images?.length || 0
-  currentPage.value = Math.min(total, Math.max(1, page))
 }
 
 const prevPage = () => {
@@ -503,8 +468,21 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* 图片课件禁止长按保存/拖拽 */
+.ppt-viewer,
+.ppt-viewer img {
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
+
 .viewer-scroll {
   scrollbar-gutter: stable;
+}
+
+/* 全屏时渲染区占满剩余高度 */
+.ppt-viewer.app-fullscreen .viewer-scroll {
+  max-height: none !important;
+  flex: 1 1 auto;
 }
 
 .nav-btn-enter-active,

@@ -85,3 +85,45 @@ body {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* ========== 全屏查看器通用样式 ========== */
+/* 原生全屏与伪全屏共用：铺满、去圆角、纵向布局 */
+.app-fullscreen {
+  width: 100% !important;
+  height: 100% !important;
+  max-height: none !important;
+  border-radius: 0 !important;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.app-fullscreen:fullscreen,
+.app-fullscreen:-webkit-full-screen {
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+}
+
+/* 伪全屏：iOS Safari / 微信内置浏览器等不支持元素全屏时的降级方案 */
+.app-pseudo-fullscreen {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  z-index: 2147483000 !important;
+  overscroll-behavior: contain;
+}
+
+body.app-fullscreen-lock {
+  overflow: hidden !important;
+}
+
+/* 全屏时顶部工具栏避开刘海/状态栏 */
+.app-fullscreen .viewer-toolbar {
+  padding-top: calc(0.5rem + env(safe-area-inset-top, 0px));
+}
+

@@ -30,18 +30,19 @@
       :is-fullscreen="isFullscreen"
       :show-warning="showWarning"
       :warning-message="warningMessage"
+      :enforce="fullscreenSupported"
       @enter-fullscreen="enterFullscreen"
     />
     
     <!-- 顶部信息栏 -->
-    <div class="bg-white rounded-xl border border-gray-200 p-4 mb-6 flex items-center justify-between">
-      <h1 class="text-lg font-bold text-gray-900">{{ exam.title }}</h1>
-      <div class="flex items-center gap-4">
+    <div class="bg-white rounded-xl border border-gray-200 p-4 mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <h1 class="text-lg font-bold text-gray-900 break-words">{{ exam.title }}</h1>
+      <div class="flex items-center justify-between sm:justify-end gap-4">
         <ExamTimer :time-limit="exam.time_limit" @time-up="handleSubmit" />
         <button
           @click="handleSubmit"
           :disabled="submitting"
-          class="px-4 py-2 bg-primary-600 text-white text-sm font-medium rounded-lg hover:bg-primary-700 disabled:opacity-50"
+          class="px-4 py-2.5 bg-primary-600 text-white text-sm font-medium rounded-lg hover:bg-primary-700 disabled:opacity-50 shrink-0"
         >
           {{ submitting ? '提交中...' : '提交答卷' }}
         </button>
@@ -85,6 +86,7 @@ const submitting = ref(false)
 // 防作弊监控
 const {
   isFullscreen, showWarning, warningMessage,
+  fullscreenSupported,
   enterFullscreen, exitFullscreen, startMonitoring, stopMonitoring
 } = useExamMonitor({
   examId,
@@ -95,6 +97,9 @@ const {
 
 // 防作弊是否启用（每次进入考试页强制刷新设置）
 const isAntiCheatEnabled = computed(() => settingsStore.exam_anti_cheat_enabled === '1')
+// 触屏设备自动请求全屏会被浏览器拒绝（非用户手势），改为用户点击按钮进入
+const isTouchDevice = typeof window !== 'undefined'
+  && !!window.matchMedia?.('(pointer: coarse)').matches
 
 const loadExam = async () => {
   try {
@@ -113,7 +118,10 @@ const loadExam = async () => {
 
     // 启动防作弊监控（仅当启用时）
     if (canTake.value && !existingRecord.value && isAntiCheatEnabled.value) {
-      await enterFullscreen()
+      // 桌面端自动进入全屏；触屏设备由用户点击「进入全屏」触发
+      if (!isTouchDevice) {
+        await enterFullscreen()
+      }
       startMonitoring()
     }
   } catch (e: any) {

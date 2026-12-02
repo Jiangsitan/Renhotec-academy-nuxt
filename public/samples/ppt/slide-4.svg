@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <rect width="1280" height="720" fill="#f8fafc"/>
+  <text x="90" y="130" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="20" fill="#64748b">02 · 上市计划</text>
+  <text x="90" y="200" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="46" font-weight="bold" fill="#0f172a">四阶段推进，稳步交付</text>
+  <rect x="90" y="240" width="90" height="6" rx="3" fill="#1d4ed8"/>
+
+  <line x1="120" y1="420" x2="1160" y2="420" stroke="#cbd5e1" stroke-width="4"/>
+  <g font-family="Microsoft YaHei, PingFang SC, sans-serif">
+    <circle cx="180" cy="420" r="16" fill="#1d4ed8"/>
+    <text x="128" y="380" font-size="22" font-weight="bold" fill="#1e3a8a">1 月</text>
+    <text x="128" y="480" font-size="20" fill="#334155">工程样机验证</text>
+    <text x="128" y="512" font-size="16" fill="#64748b">完成可靠性测试</text>
+
+    <circle cx="480" cy="420" r="16" fill="#1d4ed8"/>
+    <text x="428" y="380" font-size="22" font-weight="bold" fill="#1e3a8a">3 月</text>
+    <text x="428" y="480" font-size="20" fill="#334155">小批量试产</text>
+    <text x="428" y="512" font-size="16" fill="#64748b">首批客户导入</text>
+
+    <circle cx="780" cy="420" r="16" fill="#1d4ed8"/>
+    <text x="728" y="380" font-size="22" font-weight="bold" fill="#1e3a8a">5 月</text>
+    <text x="728" y="480" font-size="20" fill="#334155">正式量产</text>
+    <text x="728" y="512" font-size="16" fill="#64748b">产能爬坡至 80%</text>
+
+    <circle cx="1080" cy="420" r="16" fill="#1d4ed8"/>
+    <text x="1028" y="380" font-size="22" font-weight="bold" fill="#1e3a8a">7 月</text>
+    <text x="1028" y="480" font-size="20" fill="#334155">全球发布</text>
+    <text x="1028" y="512" font-size="16" fill="#64748b">渠道培训与推广</text>
+  </g>
+
+  <rect x="90" y="590" width="1100" height="70" rx="14" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="120" y="635" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="19" fill="#1e40af">里程碑：5 月完成量产评审，7 月首批订单交付，全年目标出货 120 万件。</text>
+  <text x="1160" y="680" font-family="Arial, sans-serif" font-size="18" fill="#94a3b8">04</text>
+</svg>

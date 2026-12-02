@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises, VueWrapper } from '@vue/test-utils'
-import * as pdfjsLib from 'pdfjs-dist'
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs'
 import PdfViewer from '../PdfViewer.vue'
 
 // Mock UIcon component
@@ -15,8 +15,8 @@ const { destroyMock, taskDestroyMock, renderMock } = vi.hoisted(() => ({
   renderMock: vi.fn(() => ({ promise: Promise.resolve() })),
 }))
 
-// Mock pdfjs-dist
-vi.mock('pdfjs-dist', () => ({
+// Mock pdfjs-dist legacy build
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
   GlobalWorkerOptions: { workerSrc: '' },
   getDocument: vi.fn(() => ({
     promise: Promise.resolve({
@@ -269,12 +269,13 @@ describe('PdfViewer', () => {
       })
     })
 
-    it('should keep the page indicator bounded for long documents', async () => {
+    it('should keep only the arrow controls for page navigation', async () => {
       wrapper = createWrapper()
       await flushPromises()
       expect(wrapper.vm.totalPages).toBe(120)
-      expect(wrapper.vm.pageIndicators.length).toBeLessThanOrEqual(7)
-      expect(wrapper.vm.pageIndicators).toContain(120)
+      expect(wrapper.find('[data-testid="page-dot"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="prev-button"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="next-button"]').exists()).toBe(true)
     })
 
     it('should destroy pdf document and loading task on unmount', async () => {

@@ -1,23 +1,40 @@
 <template>
-  <div class="w-full rounded-xl overflow-hidden bg-black">
+  <div
+    ref="playerRef"
+    class="player-container w-full rounded-xl overflow-hidden bg-black"
+    :class="{ 'app-fullscreen': isFullscreen, 'app-pseudo-fullscreen': isPseudo }"
+    @contextmenu.prevent
+  >
     <!-- YouTube iframe -->
-    <iframe
-      v-if="isYouTube"
-      :src="youtubeUrl"
-      style="width: 100%; aspect-ratio: 16/9; display: block;"
-      frameborder="0"
-      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-      allowfullscreen
-    ></iframe>
+    <div v-if="isYouTube" class="relative">
+      <iframe
+        :src="youtubeUrl"
+        style="width: 100%; aspect-ratio: 16/9; display: block;"
+        frameborder="0"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        allowfullscreen
+      ></iframe>
+      <FullscreenButton
+        :fullscreen="isFullscreen"
+        class="absolute top-2 right-2 z-10 text-white bg-black/40 hover:bg-black/60"
+        @toggle="toggle"
+      />
+    </div>
 
     <!-- 普通视频 -->
     <div v-else class="relative">
       <video
         ref="videoRef"
         :src="src"
+        class="player-video"
         style="width: 100%; aspect-ratio: 16/9; display: block;"
         playsinline
+        webkit-playsinline
         preload="auto"
+        controlsList="nodownload noplaybackrate noremoteplayback"
+        disablePictureInPicture
+        @contextmenu.prevent
+        @dragstart.prevent
         @loadedmetadata="onLoadedMetadata"
         @timeupdate="onTimeUpdate"
         @play="onPlay"
@@ -25,10 +42,12 @@
         @ended="onEnded"
         @seeking="onSeeking"
         @seeked="onSeeked"
+        @webkitbeginfullscreen="onWebkitBeginFullscreen"
+        @webkitendfullscreen="onWebkitEndFullscreen"
       ></video>
 
       <!-- 自定义控件 -->
-      <div class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent p-4">
+      <div class="player-controls absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent p-4">
         <!-- 进度条 -->
         <div class="h-1 bg-gray-600 rounded-full mb-3 cursor-pointer relative" @click="handleProgressClick">
           <div class="absolute top-0 left-0 h-full bg-primary-500 rounded-full transition-all" :style="{ width: progressPercent + '%' }"></div>
@@ -44,6 +63,17 @@
               {{ formatTime(currentTime) }} / {{ formatTime(duration) }}
             </span>
           </div>
+
+          <button
+            @click="toggle"
+            class="text-white hover:text-primary-300 transition-colors p-1"
+            :aria-label="isFullscreen ? '退出全屏' : '全屏'"
+          >
+            <UIcon
+              :name="isFullscreen ? 'i-heroicons-arrows-pointing-in' : 'i-heroicons-arrows-pointing-out'"
+              class="w-5 h-5"
+            />
+          </button>
         </div>
       </div>
     </div>
@@ -51,6 +81,9 @@
 </template>
 
 <script setup lang="ts">
+import FullscreenButton from '~/components/ui/FullscreenButton.vue'
+import { useFullscreen } from '~/composables/useFullscreen'
+
 const props = defineProps<{
   src: string
   courseId: number
@@ -66,6 +99,7 @@ const emit = defineEmits<{
 }>()
 
 const api = useApi()
+const playerRef = ref<HTMLElement>()
 const videoRef = ref<HTMLVideoElement>()
 const currentTime = ref(0)
 const duration = ref(0)
@@ -74,6 +108,12 @@ const isPlaying = ref(false)
 const maxWatchedPosition = ref(0)
 const isSeeking = ref(false)
 let syncInterval: ReturnType<typeof setInterval> | null = null
+
+const { isFullscreen, isPseudo, toggle } = useFullscreen(playerRef, { video: videoRef })
+
+// iOS 原生视频全屏不会触发 document 的 fullscreenchange，需单独同步状态
+const onWebkitBeginFullscreen = () => { isFullscreen.value = true }
+const onWebkitEndFullscreen = () => { isFullscreen.value = false }
 
 const isYouTube = computed(() => {
   if (!props.src) return false
@@ -241,3 +281,63 @@ onBeforeUnmount(() => {
   stopSync()
 })
 </script>
+
+<style scoped>
+/* 视频课件禁止下载/长按保存 */
+.player-video {
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
+
+/* 全屏时容器铺满屏幕，视频等比居中（黑边填充） */
+.player-container:fullscreen,
+.player-container:-webkit-full-screen,
+.player-container.app-fullscreen,
+.player-container.app-pseudo-fullscreen {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  background: #000;
+}
+
+.player-container.app-pseudo-fullscreen {
+  width: 100vw;
+  height: 100dvh;
+}
+
+.player-container:fullscreen > div,
+.player-container:-webkit-full-screen > div,
+.player-container.app-fullscreen > div,
+.player-container.app-pseudo-fullscreen > div {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.player-container:fullscreen .player-video,
+.player-container:-webkit-full-screen .player-video,
+.player-container.app-fullscreen .player-video,
+.player-container.app-pseudo-fullscreen .player-video {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  aspect-ratio: auto !important;
+  flex: 1 1 auto;
+  object-fit: contain;
+}
+
+/* 全屏下的 YouTube iframe 占满视口 */
+.player-container.app-fullscreen iframe,
+.player-container.app-pseudo-fullscreen iframe {
+  width: 100% !important;
+  height: 100% !important;
+  aspect-ratio: auto !important;
+  flex: 1 1 auto;
+}
+
+/* 全屏控制栏避开底部手势区 */
+.player-container.app-fullscreen .player-controls,
+.player-container.app-pseudo-fullscreen .player-controls {
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+</style>

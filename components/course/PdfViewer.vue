@@ -1,7 +1,11 @@
 <template>
-  <div :class="[UI_CLASSES.surface, 'overflow-hidden select-none pdf-viewer']" @contextmenu.prevent>
+  <div
+    ref="viewerRef"
+    :class="[UI_CLASSES.surface, 'overflow-hidden select-none pdf-viewer', { 'app-fullscreen': isFullscreen, 'app-pseudo-fullscreen': isPseudo }]"
+    @contextmenu.prevent
+  >
     <!-- 工具栏 -->
-    <div v-if="totalPages > 0" class="flex items-center justify-between px-3 sm:px-4 py-2 bg-gray-50 border-b border-gray-200">
+    <div v-if="totalPages > 0" class="viewer-toolbar flex items-center justify-between px-3 sm:px-4 py-2 bg-gray-50 border-b border-gray-200">
       <!-- 左侧占位 -->
       <div class="w-16 sm:w-20"></div>
 
@@ -10,7 +14,7 @@
         {{ currentPage }} / {{ totalPages }}
       </span>
 
-      <!-- 右侧缩放控制 -->
+      <!-- 右侧缩放与全屏控制 -->
       <div class="flex items-center gap-0.5 sm:gap-2">
         <button
           @click="zoomOut"
@@ -41,6 +45,7 @@
         >
           <UIcon name="i-heroicons-arrows-pointing-in" class="w-4 h-4" />
         </button>
+        <FullscreenButton :fullscreen="isFullscreen" @toggle="toggle" />
       </div>
     </div>
 
@@ -133,38 +138,22 @@
             <UIcon name="i-heroicons-chevron-right" class="w-5 h-5 text-gray-600" />
           </button>
         </Transition>
-
-        <!-- 移动端页码指示器：最多 5 个圆点 + 省略号，可点击跳转 -->
-        <div class="md:hidden flex justify-center items-center gap-0.5 pb-2 safe-area-bottom">
-          <template v-for="(item, idx) in pageIndicators" :key="`${item}-${idx}`">
-            <span v-if="typeof item !== 'number'" class="w-4 text-center text-xs text-gray-400">…</span>
-            <button
-              v-else
-              @click="goToPage(item)"
-              :aria-label="`第 ${item} 页`"
-              :aria-current="item === currentPage ? 'page' : undefined"
-              data-testid="page-dot"
-              class="w-11 h-11 flex items-center justify-center"
-            >
-              <span
-                class="w-2 h-2 rounded-full transition-colors duration-200"
-                :class="item === currentPage ? 'bg-primary-500 scale-125' : 'bg-gray-300'"
-              />
-            </button>
-          </template>
-        </div>
       </template>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import * as pdfjsLib from 'pdfjs-dist'
+// 使用 legacy 构建：内置 core-js 垫片（Promise.withResolvers 等），
+// 兼容 Android 旧版 WebView / 微信 X5 内核，避免文档加载失败
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs'
+import FullscreenButton from '~/components/ui/FullscreenButton.vue'
+import { useFullscreen } from '~/composables/useFullscreen'
 import { UI_CLASSES, UI_TEXT } from '~/utils/ui'
 
-// 使用本地 Worker 文件（Vite 自动处理）
+// 使用本地 legacy Worker 文件（Vite 自动处理）
 const pdfjsWorkerUrl = new URL(
-  'pdfjs-dist/build/pdf.worker.min.mjs',
+  'pdfjs-dist/legacy/build/pdf.worker.min.mjs',
   import.meta.url
 ).href
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl
@@ -181,12 +170,11 @@ const props = withDefaults(defineProps<{
 const MIN_SCALE = 0.5
 const MAX_SCALE = 3
 const MIN_SWIPE_DISTANCE = 45
-const INDICATOR_WINDOW = 3
-
-type IndicatorItem = number | 'left-ellipsis' | 'right-ellipsis'
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 const scrollRef = ref<HTMLElement | null>(null)
+const viewerRef = ref<HTMLElement | null>(null)
+const { isFullscreen, isPseudo, toggle } = useFullscreen(viewerRef)
 const loading = ref(true)
 const pageLoading = ref(false)
 const error = ref('')
@@ -232,30 +220,6 @@ const canvasStyle = computed<Record<string, string>>(() => {
     return { width: `${Math.max(1, Math.round(containerWidth.value * scale.value))}px`, maxWidth: 'none' }
   }
   return { width: `${scale.value * 100}%`, maxWidth: 'none' }
-})
-
-const pageIndicators = computed<IndicatorItem[]>(() => {
-  const total = totalPages.value
-  if (total <= INDICATOR_WINDOW) {
-    return Array.from({ length: total }, (_, i) => i + 1)
-  }
-
-  const cur = currentPage.value
-  let start = Math.max(1, cur - Math.floor(INDICATOR_WINDOW / 2))
-  let end = Math.min(total, start + INDICATOR_WINDOW - 1)
-  start = Math.max(1, end - INDICATOR_WINDOW + 1)
-
-  const result: IndicatorItem[] = []
-  if (start > 1) {
-    result.push(1)
-    if (start > 2) result.push('left-ellipsis')
-  }
-  for (let p = start; p <= end; p++) result.push(p)
-  if (end < total) {
-    if (end < total - 1) result.push('right-ellipsis')
-    result.push(total)
-  }
-  return result
 })
 
 const clampScale = (value: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, value))
@@ -603,6 +567,13 @@ watch(() => props.url, (newUrl) => {
   -webkit-user-select: none;
   -moz-user-select: none;
   -ms-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* 全屏时渲染区占满剩余高度，内容不足时也不留白 */
+.pdf-viewer.app-fullscreen .pdf-scroll {
+  max-height: none !important;
+  flex: 1 1 auto;
 }
 
 .nav-btn-enter-active,

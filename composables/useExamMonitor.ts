@@ -16,16 +16,35 @@ export function useExamMonitor(options: {
   const warningMessage = ref('')
   const isFullscreen = ref(false)
 
+  // 部分移动端（如 iPhone Safari）不支持元素全屏，降级为仅检测切页
+  const fullscreenSupported = ref(
+    typeof document !== 'undefined' && typeof document.documentElement?.requestFullscreen === 'function'
+  )
+  // 触屏设备软键盘/地址栏交互会误触发 window blur，不做窗口失焦检测
+  const isCoarsePointer = typeof window !== 'undefined'
+    && !!window.matchMedia?.('(pointer: coarse)').matches
+
   let monitoring = false
   let submitting = false
   let lastWarningTime = 0
 
   const enterFullscreen = async () => {
+    if (!fullscreenSupported.value) {
+      // 不支持全屏的设备不阻塞考试，依靠切页检测防作弊
+      isFullscreen.value = true
+      return
+    }
     try {
       await document.documentElement.requestFullscreen()
       isFullscreen.value = true
     } catch {
-      toast.add({ title: '无法进入全屏模式，请允许全屏权限', color: 'red' })
+      if (isCoarsePointer) {
+        // 移动端浏览器限制较多，失败时降级为切页检测，避免阻塞答题
+        isFullscreen.value = true
+        toast.add({ title: '当前设备无法全屏，已切换为切页检测', color: 'orange' })
+      } else {
+        toast.add({ title: '无法进入全屏模式，请允许全屏权限', color: 'red' })
+      }
     }
   }
 
@@ -74,6 +93,7 @@ export function useExamMonitor(options: {
   }
 
   const handleFullscreenChange = () => {
+    if (!fullscreenSupported.value) return
     isFullscreen.value = !!document.fullscreenElement
     if (!document.fullscreenElement && monitoring && !submitting) {
       recordWarning('exit_fullscreen', '检测到退出全屏模式')
@@ -86,7 +106,9 @@ export function useExamMonitor(options: {
   const startMonitoring = () => {
     monitoring = true
     document.addEventListener('visibilitychange', handleVisibilityChange)
-    window.addEventListener('blur', handleBlur)
+    if (!isCoarsePointer) {
+      window.addEventListener('blur', handleBlur)
+    }
     document.addEventListener('fullscreenchange', handleFullscreenChange)
   }
 
@@ -107,6 +129,7 @@ export function useExamMonitor(options: {
     showWarning,
     warningMessage,
     isFullscreen,
+    fullscreenSupported,
     enterFullscreen,
     exitFullscreen,
     startMonitoring,

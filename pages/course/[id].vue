@@ -51,15 +51,22 @@
 
         <!-- ========== YouTube 视频课程 ========== -->
         <div v-else-if="course.type === 'video' && isYouTube" class="mb-6">
-          <div class="w-full rounded-xl overflow-hidden bg-black">
-            <iframe
-              :src="youtubeEmbedUrl"
-              style="width: 100%; aspect-ratio: 16/9; display: block;"
-              frameborder="0"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowfullscreen
-            ></iframe>
-          </div>
+          <FullscreenCard title="视频课程" body-class="bg-black">
+            <template #default="{ isFullscreen }">
+              <iframe
+                :src="youtubeEmbedUrl"
+                :style="{
+                  width: '100%',
+                  height: isFullscreen ? '100%' : undefined,
+                  aspectRatio: isFullscreen ? 'auto' : '16/9',
+                  display: 'block',
+                }"
+                frameborder="0"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowfullscreen
+              ></iframe>
+            </template>
+          </FullscreenCard>
           <DocumentReader
             :course-id="course.id"
             :min-read-time="course.min_read_time || 30"
@@ -84,7 +91,9 @@
             @completed="onDocumentComplete"
             @synced="onDocumentSynced"
           >
-            <div class="text-sm text-gray-700" v-html="course.content_url"></div>
+            <FullscreenCard title="文档内容" max-height="calc(100dvh - 360px)">
+              <div class="p-4 text-sm text-gray-700 leading-relaxed" v-html="course.content_url"></div>
+            </FullscreenCard>
           </DocumentReader>
         </div>
 
@@ -130,13 +139,20 @@
               </div>
 
               <!-- 图片预览（禁用右键） -->
-              <div v-else-if="isImage" class="mb-4" @contextmenu.prevent>
-                <img
-                  :src="previewUrl"
-                  :alt="course.title"
-                  class="max-w-full h-auto rounded-lg border pointer-events-none"
-                  draggable="false"
-                />
+              <div v-else-if="isImage" class="mb-4">
+                <FullscreenCard title="图片文档" body-class="bg-gray-50" @contextmenu.prevent>
+                  <template #default="{ isFullscreen }">
+                    <img
+                      :src="previewUrl"
+                      :alt="course.title"
+                      class="pointer-events-none"
+                      :class="isFullscreen
+                        ? 'block mx-auto max-w-full max-h-full object-contain'
+                        : 'max-w-full h-auto rounded-lg border'"
+                      draggable="false"
+                    />
+                  </template>
+                </FullscreenCard>
               </div>
 
               <!-- DOCX/XLSX/PPT 在线预览（排除已转换为 PDF 的） -->
@@ -230,11 +246,11 @@
           </div>
         </div>
 
-        <!-- 相关附件（下载模式） -->
+        <!-- 相关附件（仅在线预览，不提供下载） -->
         <div v-if="course.attachments?.length > 0" class="bg-white rounded-xl border p-4">
           <h3 class="text-sm font-semibold mb-3">相关附件</h3>
           <div class="space-y-2">
-            <AttachmentDownload v-for="att in course.attachments" :key="att.id" :attachment="att" mode="download" />
+            <AttachmentDownload v-for="att in course.attachments" :key="att.id" :attachment="att" />
           </div>
         </div>
       </div>
@@ -274,13 +290,18 @@
             :active="showPreviewModal"
           />
           <!-- 图片（禁用右键） -->
-          <div v-else-if="isPreviewImage" @contextmenu.prevent>
-            <img
-              :src="previewModalUrl"
-              class="max-w-full h-auto mx-auto pointer-events-none"
-              draggable="false"
-            />
-          </div>
+          <FullscreenCard v-else-if="isPreviewImage" title="图片预览" max-height="calc(92dvh - 9rem)" body-class="bg-gray-50" @contextmenu.prevent>
+            <template #default="{ isFullscreen }">
+              <img
+                :src="previewModalUrl"
+                class="pointer-events-none"
+                :class="isFullscreen
+                  ? 'block mx-auto max-w-full max-h-full object-contain'
+                  : 'max-w-full h-auto mx-auto'"
+                draggable="false"
+              />
+            </template>
+          </FullscreenCard>
           <!-- 其他 -->
           <div v-else class="text-center py-12 text-gray-500">
             <p>该文件类型暂不支持在线预览</p>
@@ -297,6 +318,7 @@ import DocumentReader from '~/components/DocumentReader.vue'
 import DocumentViewer from '~/components/course/DocumentViewer.vue'
 import PdfViewer from '~/components/course/PdfViewer.vue'
 import PptImageViewer from '~/components/course/PptImageViewer.vue'
+import FullscreenCard from '~/components/ui/FullscreenCard.vue'
 import AttachmentDownload from '~/components/course/AttachmentDownload.vue'
 import { resolveOssUrl } from '~/utils/oss'
 
@@ -361,6 +383,8 @@ const previewUrl = computed(() => {
   if (!course.value) return ''
   const contentUrl = course.value.preview_url || course.value.content_url || ''
   if (!contentUrl) return ''
+  // 站内静态资源（示例课件）或已是绝对地址：直接使用，避免被拼成 OSS/代理地址
+  if (contentUrl.startsWith('/') || /^https?:\/\//i.test(contentUrl)) return contentUrl
   // PDF 文件直接用 OSS URL，不走 PHP 代理（速度更快）
   if (contentUrl.endsWith('.pdf')) return getOssUrl(contentUrl)
   // 其他文件走 PHP 代理（需要认证和转换）
@@ -564,12 +588,16 @@ const loadCourse = async () => {
 // ========== 检查转换状态 ==========
 const checkConversionStatus = () => {
   if (!course.value) return
-  
+
+  const contentUrl = course.value.content_url || ''
+  // 站内静态示例课件无需服务端转换，直接走客户端渲染
+  if (contentUrl.startsWith('/')) return
+
   const ext = course.value.file_name?.split('.').pop()?.toLowerCase()
   const convertibleExts = ['ppt', 'pptx', 'doc', 'docx']
-  
+
   // 如果是可转换的文件类型，且 content_url 还是原始格式，说明正在转换
-  if (convertibleExts.includes(ext) && course.value.content_url?.endsWith(`.${ext}`)) {
+  if (convertibleExts.includes(ext) && contentUrl.endsWith(`.${ext}`)) {
     isConverting.value = true
     pollConversionStatus()
   }

@@ -304,15 +304,15 @@ describe('PptImageViewer', () => {
       expect(wrapper.vm.scrollRef.scrollTop).toBe(0)
     })
 
-    it('should keep page indicator bounded for a long slide deck', async () => {
+    it('should keep only the arrow controls for slide navigation', async () => {
       const manyImages = Array.from({ length: 30 }, (_, i) => `slide-${i + 1}.webp`)
       wrapper = createWrapper({ images: manyImages })
-      await wrapper.vm.goToPage(15)
+      await wrapper.vm.nextPage()
 
-      expect(wrapper.vm.indicatorPages.length).toBeLessThanOrEqual(7)
-      expect(wrapper.vm.indicatorPages).toContain('left-ellipsis')
-      expect(wrapper.vm.indicatorPages).toContain('right-ellipsis')
-      expect(wrapper.vm.indicatorPages).toContain(30)
+      expect(wrapper.vm.currentPage).toBe(2)
+      expect(wrapper.find('[data-testid="page-dot"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="prev-button"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="next-button"]').exists()).toBe(true)
     })
 
     it('should preload adjacent pages', async () => {

@@ -149,7 +149,7 @@
       </div>
 
       <div v-else>
-        <!-- 按课程分组显示附件 -->
+        <!-- 按课程分组显示附件（仅在线预览，不提供下载） -->
         <div v-for="video in videosWithAttachments" :key="video.id" class="mb-6">
           <h3 class="text-sm font-semibold text-gray-700 mb-3">{{ video.title }}</h3>
           <div class="space-y-2">
@@ -157,22 +157,8 @@
               v-for="att in video.attachments"
               :key="att.id"
               :attachment="att"
-              mode="download"
             />
           </div>
-        </div>
-
-        <!-- 批量下载按钮 -->
-        <div class="mt-6 pt-4 border-t border-gray-200">
-          <button
-            @click="batchDownload"
-            :disabled="downloading"
-            class="w-full py-3 bg-primary-600 text-white text-sm font-medium rounded-lg hover:bg-primary-700 disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
-          >
-            <UIcon v-if="downloading" name="i-heroicons-arrow-path" class="w-4 h-4 animate-spin" />
-            <UIcon v-else name="i-heroicons-arrow-down-tray" class="w-4 h-4" />
-            {{ downloading ? '打包下载中...' : `一键批量下载 (${allAttachments.length} 个文件)` }}
-          </button>
         </div>
       </div>
     </div>
@@ -206,25 +192,119 @@
         </template>
       </UCard>
     </UModal>
+
+    <!-- 附件在线预览弹窗（不提供下载） -->
+    <UModal v-model="showPreviewModal" :ui="{ width: 'w-full sm:max-w-4xl' }">
+      <UCard class="max-h-[92dvh] overflow-hidden">
+        <template #header>
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm sm:text-base font-semibold break-all">{{ previewFileName }}</h3>
+            <UButton
+              color="gray"
+              variant="ghost"
+              icon="i-heroicons-x-mark"
+              size="xs"
+              class="min-w-[44px] min-h-[44px] shrink-0"
+              aria-label="关闭预览"
+              @click="showPreviewModal = false"
+            />
+          </div>
+        </template>
+        <div v-if="previewModalUrl" class="min-h-0">
+          <PdfViewer
+            v-if="isPreviewPdf || isPreviewPpt"
+            :url="previewModalUrl"
+            max-height="calc(92dvh - 9rem)"
+            :active="showPreviewModal"
+          />
+          <DocumentViewer
+            v-else-if="isPreviewDocx || isPreviewXlsx"
+            :url="previewModalUrl"
+            :file-name="previewFileName"
+            max-height="calc(92dvh - 9rem)"
+            :active="showPreviewModal"
+          />
+          <FullscreenCard v-else-if="isPreviewImage" title="图片预览" max-height="calc(92dvh - 9rem)" body-class="bg-gray-50" @contextmenu.prevent>
+            <template #default="{ isFullscreen }">
+              <img
+                :src="previewModalUrl"
+                class="pointer-events-none"
+                :class="isFullscreen
+                  ? 'block mx-auto max-w-full max-h-full object-contain'
+                  : 'max-w-full h-auto mx-auto'"
+                draggable="false"
+              />
+            </template>
+          </FullscreenCard>
+          <div v-else class="text-center py-12 text-gray-500">
+            <p>该文件类型暂不支持在线预览</p>
+          </div>
+        </div>
+      </UCard>
+    </UModal>
   </div>
 </template>
 
 <script setup lang="ts">
 import AttachmentDownload from '~/components/course/AttachmentDownload.vue'
 import CommentSection from '~/components/series/CommentSection.vue'
+import DocumentViewer from '~/components/course/DocumentViewer.vue'
+import PdfViewer from '~/components/course/PdfViewer.vue'
+import FullscreenCard from '~/components/ui/FullscreenCard.vue'
 
 definePageMeta({ middleware: 'auth' })
 
 const route = useRoute()
 const api = useApi()
 const toast = useToast()
+const authStore = useAuthStore()
 
 const seriesId = Number(route.params.id)
 const series = ref<any>(null)
 const videos = ref<any[]>([])
 const loading = ref(true)
 const activeTab = ref<'courses' | 'attachments' | 'comments'>('courses')
-const downloading = ref(false)
+
+// 附件在线预览（不提供下载）
+const showPreviewModal = ref(false)
+const previewModalUrl = ref('')
+const previewFileName = ref('')
+
+const getPreviewUrl = (filePathOrUrl: string): string => {
+  if (!filePathOrUrl) return ''
+  let path = filePathOrUrl
+  if (path.includes('/storage/')) {
+    path = path.split('/storage/')[1] || path
+  }
+  path = path.replace(/^\//, '')
+  const encodedPath = path.split('/').map(encodeURIComponent).join('/')
+  const token = authStore.token
+  const baseUrl = `${api.getApiUrl('/files/preview')}/${encodedPath}`
+  return token ? `${baseUrl}?token=${token}` : baseUrl
+}
+
+const isPreviewPdf = computed(() => previewFileName.value.toLowerCase().endsWith('.pdf'))
+const isPreviewPpt = computed(() => /\.(pptx?)$/i.test(previewFileName.value))
+const isPreviewDocx = computed(() => /\.(docx?)$/i.test(previewFileName.value))
+const isPreviewXlsx = computed(() => /\.(xlsx?)$/i.test(previewFileName.value))
+const isPreviewImage = computed(() => /\.(jpe?g|png|gif|webp)$/i.test(previewFileName.value))
+
+const openAttachmentPreview = (attachment: any) => {
+  previewFileName.value = attachment.file_name
+  const filePath = attachment.file_path
+  const ext = filePath.split('.').pop()?.toLowerCase() || ''
+
+  // PPT 使用转码后的 PDF
+  if (['ppt', 'pptx'].includes(ext)) {
+    const previewPath = filePath.replace(/\.(pptx?)$/i, '_preview.pdf')
+    previewModalUrl.value = getPreviewUrl(previewPath)
+  } else {
+    previewModalUrl.value = getPreviewUrl(filePath)
+  }
+  showPreviewModal.value = true
+}
+
+provide('openAttachmentPreview', openAttachmentPreview)
 
 // 未完成课程弹窗
 const showIncompleteModal = ref(false)
@@ -277,23 +357,6 @@ const handleExamClick = async (video: any) => {
     }
   } catch (e: any) {
     toast.add({ title: e?.data?.message || '获取考试信息失败', color: 'red' })
-  }
-}
-
-const batchDownload = async () => {
-  if (allAttachments.value.length === 0) return
-  downloading.value = true
-  try {
-    const attachmentIds = allAttachments.value.map(a => a.id)
-    const res = await api.post<any>('/attachments/batch-download', {
-      attachment_ids: attachmentIds,
-      series_name: series.value?.name || '附件',
-    })
-    window.open(res.data.download_url, '_blank')
-  } catch (e: any) {
-    toast.add({ title: e?.data?.message || '批量下载失败', color: 'red' })
-  } finally {
-    downloading.value = false
   }
 }
 
